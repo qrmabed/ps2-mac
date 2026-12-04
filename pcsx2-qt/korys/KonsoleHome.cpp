@@ -155,30 +155,33 @@ Theme ThemeFor(const QString& slug)
   Theme t;
   t.slug = slug;
   auto set = [&](const char* app, const char* ink, const char* panel, const char* a, const char* a2, Glyph g,
-                 const char* hint, QStringList ext) {
+                 const char* hint, std::initializer_list<const char*> exts) {
+    QStringList ext;
+    for (const char* e : exts)
+      ext << QLatin1String(e);
     t.app = QString::fromUtf8(app);
     t.ink = Hex(ink); t.panel = Hex(panel); t.accent = Hex(a); t.accent2 = Hex(a2);
     t.glyph = g; t.hint = QString::fromUtf8(hint); t.extensions = ext;
     t.ok = t.accent;
   };
-  if (slug == "gamecube")
+  if (slug == QLatin1String("gamecube"))
     set("GameCube", "#0D0B16", "#17142A", "#8C7BFF", "#5A47D6", Glyph::Cube, ".iso / .rvz / .gcm / .ciso",
         {"iso", "rvz", "gcm", "ciso", "gcz", "dol", "elf"});
-  else if (slug == "wii")
+  else if (slug == QLatin1String("wii"))
     set("Wii", "#0C1016", "#151B24", "#34BEED", "#E8EEF3", Glyph::Ring, ".iso / .rvz / .wbfs / .wad",
         {"iso", "rvz", "wbfs", "wad", "gcz", "wia", "dol", "elf"});
-  else if (slug == "ps2")
+  else if (slug == QLatin1String("ps2"))
     set("PS2", "#07080F", "#12142A", "#3B66FF", "#9AA8FF", Glyph::Tower, ".iso / .chd / .cso / .bin",
         {"iso", "chd", "cso", "zso", "bin", "img", "gz", "elf"});
-  else if (slug == "ds")
+  else if (slug == QLatin1String("ds"))
     set("DS", "#0F1013", "#1A1C21", "#DDE3EA", "#4FA3FF", Glyph::Screens, ".nds", {"nds", "srl", "dsi", "ids"});
-  else if (slug == "3ds")
+  else if (slug == QLatin1String("3ds"))
     set("3DS", "#120C0D", "#221617", "#FF3B4A", "#FF9AA1", Glyph::Screens3D, ".3ds / .cci / .cia / .3dsx",
         {"3ds", "cci", "cia", "3dsx", "cxi", "app", "elf", "axf"});
-  else if (slug == "psp")
+  else if (slug == QLatin1String("psp"))
     set("PSP", "#07080A", "#14161B", "#4C8DFF", "#BFD4FF", Glyph::Wide, ".iso / .cso / .chd / .pbp",
         {"iso", "cso", "chd", "pbp", "elf", "prx"});
-  else if (slug == "switch")
+  else if (slug == QLatin1String("switch"))
     set("Switch", "#0E0F13", "#171920", "#FF4655", "#19C3E6", Glyph::Plus, ".nsp / .xci", {"nsp", "xci", "nca", "nro"});
   else
   {
@@ -186,11 +189,11 @@ Theme ThemeFor(const QString& slug)
     t.article = QStringLiteral("an");
   }
   // red themes: "all good" must not look like an error
-  if (slug == "switch")
+  if (slug == QLatin1String("switch"))
     t.ok = t.accent2;
-  else if (slug == "3ds")
+  else if (slug == QLatin1String("3ds"))
     t.ok = Hex("#FFD3D6");
-  else if (slug == "ps2" || slug == "ds")
+  else if (slug == QLatin1String("ps2") || slug == QLatin1String("ds"))
     t.ok = t.accent2;
   return t;
 }
@@ -454,8 +457,8 @@ std::vector<Recent> Home::LoadRecent() const
   for (const QJsonValue& v : QJsonDocument::fromJson(f.readAll()).array())
   {
     const QJsonObject o = v.toObject();
-    out.push_back({o.value("path").toString(), o.value("name").toString(), o.value("id").toString(),
-                   qint64(o.value("played").toDouble())});
+    out.push_back({o.value(QLatin1String("path")).toString(), o.value(QLatin1String("name")).toString(),
+                   o.value(QLatin1String("id")).toString(), qint64(o.value(QLatin1String("played")).toDouble())});
   }
   return out;
 }
@@ -464,7 +467,10 @@ void Home::SaveRecent(const std::vector<Recent>& list)
 {
   QJsonArray arr;
   for (const Recent& r : list)
-    arr.append(QJsonObject{{"path", r.path}, {"name", r.name}, {"id", r.id}, {"played", double(r.played)}});
+    arr.append(QJsonObject{{QLatin1String("path"), r.path},
+                           {QLatin1String("name"), r.name},
+                           {QLatin1String("id"), r.id},
+                           {QLatin1String("played"), double(r.played)}});
   QSaveFile f(m_dir + QStringLiteral("/recent.json"));
   if (f.open(QIODevice::WriteOnly))
   {
