@@ -17,7 +17,7 @@ jobs:
       CCACHE_COMPRESS: true
       CCACHE_MAXSIZE: 300M
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Use Xcode 26.5
         run: sudo xcode-select -s /Applications/Xcode_26.5.app
       - name: Metal toolchain
@@ -33,7 +33,7 @@ jobs:
         run: brew install ccache nasm aria2 || (brew update && brew install ccache nasm aria2)
       - name: Library cache
         id: cache-deps
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/deps
           key: macos-26 arm64 deps ${{ hashFiles('.github/workflows/scripts/macos/*', '.github/workflows/scripts/common/*.patch') }}
@@ -43,7 +43,7 @@ jobs:
       - name: Game fixes (PCSX2's open patch collection)
         run: cd bin/resources && aria2c -Z "https://github.com/PCSX2/pcsx2_patches/releases/latest/download/patches.zip"
       - name: Compiler cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .ccache
           key: ps2 ccache ${{ github.sha }}
@@ -66,7 +66,7 @@ jobs:
           app=$(find build -maxdepth 3 -name "ARMSX2.app" -type d | head -1)
           echo "app: $app"
           ditto -c -k --keepParent "$app" ps2-macos-arm64.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: ps2-macos-arm64
           path: ps2-macos-arm64.zip
