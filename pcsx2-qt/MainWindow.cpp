@@ -162,16 +162,12 @@ MainWindow::~MainWindow()
 
 void MainWindow::initialize()
 {
-#ifdef __APPLE__
-	// The cocoa backing isn't initialized yet, delay this until stuff is set up with a `RunOnUIThread` call
-	QtHost::RunOnUIThread([this] {
-		CocoaTools::MarkHelpMenu(m_ui.menuHelp->toNSMenu());
-	});
-#endif
+	// korys kool konsoles: no CocoaTools::MarkHelpMenu: PCSX2's menu bar (and its Help menu) is replaced, korysSetup()
 	m_ui.setupUi(this);
 	setupAdditionalUi();
 	connectSignals();
 	connectVMThreadSignals(g_emu_thread);
+	korysSetup();
 
 	restoreStateFromConfig();
 	switchToGameListView();
@@ -225,7 +221,7 @@ void MainWindow::setupAdditionalUi()
 	updateAdvancedSettingsVisibility();
 	setupStatusBarWidgets();
 
-	const bool toolbar_visible = Host::GetBaseBoolSettingValue("UI", "ShowToolbar", false);
+	const bool toolbar_visible = false;  // korys kool konsoles: nothing inside the window, ever
 	m_ui.actionViewToolbar->setChecked(toolbar_visible);
 	m_ui.toolBar->setVisible(toolbar_visible);
 
@@ -255,6 +251,7 @@ void MainWindow::setupAdditionalUi()
 		Korys::ReadPS2, {}, m_korys_front);
 	m_korys_front->addWidget(m_korys_home);
 	connect(m_korys_home, &Konsole::Home::LaunchRequested, this, &MainWindow::korysPlay);
+	m_korys_home->SetMods(Korys::PS2Mods());  // drop .pnach patches and texture packs on a game's tile
 
 	m_game_list_widget = new GameListWidget(m_korys_front);
 	m_game_list_widget->initialize();
@@ -1076,11 +1073,16 @@ void MainWindow::restoreStateFromConfig()
 			frame.moveCenter(avail.center());
 			move(frame.topLeft());
 		}
-		if (Host::GetBaseStringSettingValue("UI", "MainWindowState").empty())
+		// no status bar or toolbar, ever (their View menu is gone with PCSX2's menu bar)
+		m_ui.statusBar->hide();
+		m_ui.toolBar->hide();
 		{
-			m_ui.statusBar->hide();
 			QSignalBlocker sb(m_ui.actionViewStatusBar);
 			m_ui.actionViewStatusBar->setChecked(false);
+		}
+		{
+			QSignalBlocker sb(m_ui.actionViewToolbar);
+			m_ui.actionViewToolbar->setChecked(false);
 		}
 	}
 }
@@ -1920,6 +1922,90 @@ void MainWindow::korysShowHome()
 	m_korys_home->setFocus();
 }
 
+void MainWindow::korysSetup()
+{
+	// The family's Mac menu bar (common/DESIGN.md, "Menus") in place of PCSX2's. PCSX2's own bar stays alive (code
+	// still reaches its menus) but hidden, disabled and off the Mac's top bar: setMenuBar() would delete it.
+	QMenuBar* own = m_ui.menuBar;
+	own->setNativeMenuBar(false);
+	own->hide();
+	own->setEnabled(false);
+	layout()->setMenuBar(nullptr);
+	setContextMenuPolicy(Qt::NoContextMenu);  // no toolbar/dock pop-up menu over the window
+
+	Konsole::MenuActions a;
+	a.about = [this] {
+		QMessageBox::about(this, QStringLiteral("About PS2"),
+			QStringLiteral("<b>PS2</b><br>One of korys kool konsoles.<br><br>It plays PS2 games with ARMSX2, a version of "
+						   "the PCSX2 emulator for Apple chips: free software under the GPL-3.0."));
+	};
+	a.settings = [this] { doSettings(); };
+	a.controllers = [this] { doControllerSettings(ControllerSettingsWindow::Category::FirstControllerSettings); };
+	a.playing = [] { return s_vm_valid; };
+	a.paused = [] { return s_vm_paused; };
+	a.pause = [] {
+		if (s_vm_valid)
+			g_emu_thread->setVMPaused(!s_vm_paused);
+	};
+	a.restart = [this] { requestReset(); };
+	a.saveState = [] {
+		if (s_vm_valid)
+			g_emu_thread->saveStateToSlot(1);
+	};
+	a.loadState = [] {
+		if (s_vm_valid && !Achievements::IsHardcoreModeActive())
+			g_emu_thread->loadStateFromSlot(1);
+	};
+	a.stop = [this] {
+		if (s_vm_valid)
+			requestShutdown(false, true, EmuConfig.SaveStateOnShutdown);
+	};
+	a.fullScreen = [this] {
+		if (s_vm_valid)
+			g_emu_thread->toggleFullscreen();
+		else
+			setWindowState(windowState() ^ Qt::WindowFullScreen);
+	};
+	a.players = [] { return Korys::Players(); };
+	a.rumble = [] { return Korys::Rumble(); };
+	a.setRumble = [](bool on) { Korys::SetRumble(on); };
+	Konsole::InstallMenuBar(this, m_korys_home, a);
+
+	// Plug-and-play controllers (common/DESIGN.md, "Controllers"): those already plugged in, then any that come.
+	connect(g_emu_thread, &EmuThread::onInputDeviceConnected, this, &MainWindow::korysControllerConnected);
+	connect(g_emu_thread, &EmuThread::onInputDeviceDisconnected, this, &MainWindow::korysControllerDisconnected);
+	connect(g_emu_thread, &EmuThread::onInputDevicesEnumerated, this, [this](const QList<QPair<QString, QString>>& devices) {
+		for (const QPair<QString, QString>& dev : devices)
+			korysControllerConnected(dev.first, dev.second);
+	});
+	g_emu_thread->enumerateInputDevices();
+}
+
+void MainWindow::korysControllerConnected(const QString& identifier, const QString& device_name)
+{
+	const int player = Korys::ControllerConnected(identifier, device_name);
+	if (player < 0)
+		return;  // not a controller, or one already seen
+	Konsole::Log(QStringLiteral("controller player=%1 name=%2 event=connected").arg(player).arg(Konsole::Quote(device_name)));
+	if (!s_vm_valid && m_korys_home)
+	{
+		m_korys_home->ShowStatus(player > 0 ?
+									 QStringLiteral("Player %1: %2").arg(player).arg(device_name) :
+									 QStringLiteral("%1 is plugged in, but both players already have a controller.").arg(device_name));
+	}
+}
+
+void MainWindow::korysControllerDisconnected(const QString& identifier)
+{
+	QString name;
+	const int player = Korys::ControllerDisconnected(identifier, &name);
+	if (name.isEmpty())
+		return;
+	Konsole::Log(QStringLiteral("controller player=%1 name=%2 event=disconnected").arg(player).arg(Konsole::Quote(name)));
+	if (!s_vm_valid && m_korys_home)
+		m_korys_home->ShowStatus(QStringLiteral("%1 disconnected").arg(name));
+}
+
 void MainWindow::onStartDiscActionTriggered()
 {
 	QString path(getDiscDevicePath(tr("Start Disc")));
@@ -2584,6 +2670,7 @@ void MainWindow::onGameChanged(const QString& title, const QString& elf_override
 	s_current_running_crc = crc;
 	updateWindowTitle();
 	updateGameDependentActions();
+	Korys::RememberCrc(serial, disc_crc);  // korys: patch files and game settings are named <serial>_<CRC>
 }
 
 void MainWindow::showEvent(QShowEvent* event)

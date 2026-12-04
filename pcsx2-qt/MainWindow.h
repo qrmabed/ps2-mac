@@ -331,6 +331,9 @@ private:
 	QString m_korys_title;
 	void korysPlay(const QString& path, const QString& name, const QString& id);
 	void korysShowHome();
+	void korysSetup();  // the family's Mac menu bar, plug-and-play controllers
+	void korysControllerConnected(const QString& identifier, const QString& device_name);
+	void korysControllerDisconnected(const QString& identifier);
 	DisplaySurface* m_display_surface = nullptr;
 	QWidget* m_display_container = nullptr;
 
