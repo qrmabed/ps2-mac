@@ -687,6 +687,7 @@ Konsole::Mods PS2Mods()
 {
   Konsole::Mods mods;
   mods.kinds = QStringLiteral("patches and texture packs");
+  mods.fileTypes = {QStringLiteral("pnach")};
   mods.gameIdOf = GameIdOf;
   mods.install = Install;
   mods.list = [](const Konsole::Recent& game) {
