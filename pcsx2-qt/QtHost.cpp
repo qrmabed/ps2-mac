@@ -169,7 +169,7 @@ void EmuThread::startFullscreenUI(bool fullscreen)
 	ImGuiManager::InitializeFullscreenUI();
 	m_run_fullscreen_ui.store(true, std::memory_order_release);
 	m_is_rendering_to_main = shouldRenderToMain();
-	m_is_fullscreen = fullscreen;
+	m_is_fullscreen = fullscreen && !Konsole::FromLauncher();  // korys: from the launcher the window covers the screen
 
 	if (!MTGS::WaitForOpen())
 	{
@@ -232,6 +232,8 @@ void EmuThread::startVM(std::shared_ptr<VMBootParameters> boot_params)
 		m_is_fullscreen = boot_params->fullscreen.value();
 	else
 		m_is_fullscreen = Host::GetBaseBoolSettingValue("UI", "StartFullscreen", false);
+	if (Konsole::FromLauncher())  // korys: the window covers the screen already; never the Mac's own full screen
+		m_is_fullscreen = false;
 
 	auto hardcore_disable_callback = [](std::string reason, VMBootRestartCallback restart_callback) {
 		QtHost::RunOnUIThread([reason = std::move(reason), restart_callback = std::move(restart_callback)]() {
@@ -523,7 +525,7 @@ void EmuThread::setFullscreen(bool fullscreen, bool allow_render_to_main)
 	if (s_vm_locked_with_dialog > 0)
 		return;
 
-	if (!MTGS::IsOpen() || m_is_fullscreen == fullscreen)
+	if (!MTGS::IsOpen() || m_is_fullscreen == fullscreen || Konsole::FromLauncher())  // korys: see startVM
 		return;
 
 	// This will call back to us on the MTGS thread.
@@ -2562,6 +2564,7 @@ int main(int argc, char* argv[])
 	// Don't bother showing the window in no-gui mode.
 	if (!s_nogui_mode)
 	{
+		Konsole::CoverWindow(g_main_window);  // korys: from jungleLauncher, no frame and the whole screen
 		g_main_window->show();
 		g_main_window->raise();
 		g_main_window->activateWindow();
